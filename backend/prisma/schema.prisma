@@ -1,0 +1,131 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  telegramId            String    @id
+  telegramUsername      String?
+  walletAddress         String?   // Solana pubkey for deposits/withdrawals
+  walletEncryptedPrivateKey String? // Encrypted private key for user's wallet
+  createdAt             DateTime  @default(now())
+  lastActive            DateTime  @default(now())
+
+  // Relations
+  depositorRecords      Depositor[]
+
+  @@map("users")
+}
+
+model Vault {
+  id                        String   @id
+  name                      String
+  description               String?
+
+  chatId                    String?  @unique // Telegram chat ID where vault was created
+
+  walletPubkey              String   @unique
+  walletEncryptedPrivateKey String
+
+  traderTelegramIds         String   // JSON array: ["user1", "user2"] - voted traders
+
+  totalShares               BigInt   @default(0)
+  totalSolDeposited         BigInt   @default(0) // Total SOL ever deposited (lamports)
+
+  isActive                  Boolean  @default(true)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  // Relations
+  depositors                Depositor[]
+  trades                    Trade[]
+  traderPolls               TraderPoll[]
+
+  @@map("vaults")
+}
+
+model Depositor {
+  vaultId         String
+  userTelegramId  String
+
+  vault           Vault  @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  user            User   @relation(fields: [userTelegramId], references: [telegramId])
+
+  sharesOwned     BigInt @default(0)
+  solDeposited    BigInt @default(0) // Total SOL deposited by this user (lamports)
+
+  joinedAt        DateTime @default(now())
+
+  @@id([vaultId, userTelegramId])
+  @@map("depositors")
+}
+
+model Trade {
+  id            Int      @id @default(autoincrement())
+  vaultId       String
+  vault         Vault    @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+
+  tradeType     String?  // 'swap', 'dca_buy', etc.
+  fromToken     String?
+  toToken       String?
+  amount        BigInt?  // Amount spent/received
+
+  executedBy    String?  // Telegram ID
+  executedAt    DateTime @default(now())
+
+  notes         String?  // Optional details
+
+  @@map("trades")
+}
+
+model TraderPoll {
+  id                   String   @id
+  vaultId              String
+  targetUserTelegramId String
+  pollType             PollType
+  status               PollStatus @default(ACTIVE)
+  createdAt            DateTime @default(now())
+  endsAt               DateTime
+  createdBy            String
+
+  vault                Vault     @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  votes                TraderVote[]
+
+  @@map("trader_polls")
+}
+
+model TraderVote {
+  pollId           String
+  voterTelegramId  String
+  vote             VoteType
+  votedAt          DateTime @default(now())
+
+  poll             TraderPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, voterTelegramId])
+  @@map("trader_votes")
+}
+
+enum PollType {
+  ADD_TRADER
+  REMOVE_TRADER
+}
+
+enum PollStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum VoteType {
+  YES
+  NO
+}
