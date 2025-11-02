@@ -1,4 +1,4 @@
-# telegram
+# telegraf
 
 To install dependencies:
 

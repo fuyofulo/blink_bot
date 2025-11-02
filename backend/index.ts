@@ -1,21 +1,20 @@
-import express, { Request, Response } from 'express';
+import express from 'express';
 
 // Import the actual route handlers
-import { healthCheck } from './src/health.js';
-import { createOrGetUser, getUser } from './src/users.js';
-import { getTokenData } from './src/tokendata.js';
-import { getBalances, getTokenBalanceEndpoint } from './src/balances.js';
-import { createDCA, createLimit, cancelLimit, getLimitOrders, getLimitOrdersFromJupiter, getDCAOrdersFromJupiter } from './src/orders.js';
-import { swap, vaultSwap, vaultCreateDCA, vaultCreateLimitOrder } from './src/trading.js';
-import { createVaultEndpoint } from './src/vaults.js';
-import { depositToVault } from './src/deposit.js';
-import { getVaultPortfolio } from './src/vaultPortfolio.js';
-import { getVaultShares } from './src/vaultShares.js';
-import { getVaultTraders } from './src/vaultTraders.js';
-import { getVaultShareholders } from './src/vaultShareholders.js';
-import { createTraderPoll, voteTraderPoll, resolveTraderPoll, getActiveTraderPoll, getPotentialTraders, getCurrentTraders } from './src/traderVoting.js';
-import { withdrawFromVault } from './src/vaultWithdrawals.js';
-import { getPrismaClient } from './src/database.js';
+import { healthCheck } from './src/health.ts';
+import { createOrGetUser, getUser } from './src/users.ts';
+import { getTokenData } from './src/tokendata.ts';
+import { getBalances, getTokenBalanceEndpoint } from './src/balances.ts';
+import { createDCA, createLimit, cancelLimit, getLimitOrders, getLimitOrdersFromJupiter, getDCAOrdersFromJupiter } from './src/orders.ts';
+import { swap, vaultSwap, vaultCreateDCA, vaultCreateLimitOrder } from './src/trading.ts';
+import { createVaultEndpoint } from './src/vaults.ts';
+import { depositToVault } from './src/deposit.ts';
+import { getVaultPortfolio } from './src/vaultPortfolio.ts';
+import { getVaultShares } from './src/vaultShares.ts';
+import { getVaultTraders } from './src/vaultTraders.ts';
+import { getVaultShareholders } from './src/vaultShareholders.ts';
+import { createTraderPoll, voteTraderPoll, resolveTraderPoll, getActiveTraderPoll, getPotentialTraders, getCurrentTraders } from './src/traderVoting.ts';
+import { withdrawFromVault } from './src/withdraw.ts';
 
 const app = express();
 const port = process.env.PORT || 3000;

@@ -1,6 +1,6 @@
 import { Connection, Keypair, VersionedTransaction } from '@solana/web3.js';
 import { Buffer } from 'buffer';
-import { createErrorFromException, ErrorType } from './errors.ts';
+import { createErrorFromException } from './errors.ts';
 
 export async function executeSwap(params: {
   inputMint: string;
@@ -135,7 +135,10 @@ async function signAndSendTransaction(
   console.log(`📤 Sending transaction to Alchemy RPC...`);
 
   // Use Alchemy's sendTransaction RPC method directly
-  const alchemyUrl = process.env.ALCHEMY_SOLANA_URL || "https://api.mainnet-beta.solana.com";
+  const alchemyUrl = process.env.ALCHEMY_SOLANA_URL;
+  if (!alchemyUrl) {
+    throw new Error('SOLANA_RPC_URL is not set');
+  }
 
   const response = await fetch(alchemyUrl, {
     method: 'POST',

@@ -1,11 +1,10 @@
-// Import TokenDataResponse from api
-import type { TokenDataResponse } from './api';
+// Token display utilities
+import type { TokenDataResponse } from '../types/index.js';
 
 /**
  * Formats a comprehensive token response for display to users
  * Similar to BonkBot's interface but with enhanced security analysis
  */
-// Helper function to normalize data from token data interface
 function normalizeTokenData(result: TokenDataResponse) {
   return {
     isValid: result.is_valid,

@@ -1,15 +1,17 @@
 import { Request, Response } from 'express';
 import { getPrismaClient } from './database.js';
 
-export async function getVaultPortfolio(req: Request, res: Response) {
+// Shared function to calculate vault portfolio value
+export async function calculateVaultPortfolio(chatId: string): Promise<{
+  success: boolean;
+  totalValue: number;
+  sharePrice: number;
+  breakdown: any[];
+  vault?: any;
+  error?: string;
+}> {
   try {
-    const { chatId } = req.params;
-
-    if (!chatId) {
-      return res.status(400).json({ error: 'chatId is required' });
-    }
-
-    console.log(`💼 Fetching portfolio for vault in chat: ${chatId}`);
+    console.log(`💼 Calculating portfolio for vault in chat: ${chatId}`);
 
     const client = getPrismaClient();
 
@@ -19,7 +21,7 @@ export async function getVaultPortfolio(req: Request, res: Response) {
     });
 
     if (!vault) {
-      return res.status(404).json({ error: 'Vault not found for this chat' });
+      return { success: false, error: 'Vault not found for this chat', totalValue: 0, sharePrice: 0, breakdown: [] };
     }
 
     // Calculate portfolio breakdown
@@ -114,19 +116,54 @@ export async function getVaultPortfolio(req: Request, res: Response) {
     const totalShares = vault.totalShares;
     const sharePrice = totalShares > 0n ? totalPortfolioValue / Number(totalShares) : 0;
 
+    return {
+      success: true,
+      totalValue: totalPortfolioValue,
+      sharePrice: sharePrice,
+      breakdown: portfolioBreakdown,
+      vault: vault
+    };
+
+  } catch (error) {
+    console.error('Error calculating vault portfolio:', error);
+    return {
+      success: false,
+      error: 'Internal server error',
+      totalValue: 0,
+      sharePrice: 0,
+      breakdown: []
+    };
+  }
+}
+
+export async function getVaultPortfolio(req: Request, res: Response) {
+  try {
+    const { chatId } = req.params;
+
+    if (!chatId) {
+      return res.status(400).json({ error: 'chatId is required' });
+    }
+
+    const portfolio = await calculateVaultPortfolio(chatId);
+
+    if (!portfolio.success) {
+      return res.status(404).json({ error: portfolio.error || 'Vault not found' });
+    }
+
     // Check if we're using fallback prices
-    const usingFallbackPrices = portfolioBreakdown.some(asset => asset.note === 'Price data unavailable');
+    const usingFallbackPrices = portfolio.breakdown.some(asset => asset.note === 'Price data unavailable');
 
     res.json({
       success: true,
       portfolio: {
-        totalValue: totalPortfolioValue.toFixed(4),
-        sharePrice: sharePrice.toFixed(8),
-        breakdown: portfolioBreakdown,
+        totalValue: portfolio.totalValue.toFixed(4),
+        sharePrice: portfolio.sharePrice.toFixed(8),
+        breakdown: portfolio.breakdown,
         vaultStats: {
-          totalShares: vault.totalShares.toString(),
-          totalSolDeposited: vault.totalSolDeposited.toString(),
-          isActive: vault.isActive
+          totalShares: portfolio.vault.totalShares.toString(),
+          totalSolDeposited: portfolio.vault.totalSolDeposited.toString(),
+          isActive: portfolio.vault.isActive,
+          walletAddress: portfolio.vault.walletPubkey
         },
         disclaimer: usingFallbackPrices ? 'Note: Some token prices may be unavailable' : null
       }

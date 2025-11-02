@@ -1,5 +1,3 @@
-import { createErrorFromException } from './errors.ts';
-
 export async function getSolBalance(publicKey: string): Promise<number> {
   const alchemyUrl = process.env.SOLANA_RPC_URL;
   if (!alchemyUrl) {
@@ -37,9 +35,9 @@ export async function getSolBalance(publicKey: string): Promise<number> {
 
 // Get balance for a specific token mint
 export async function getTokenBalance(publicKey: string, tokenMint: string): Promise<{balance: number, symbol?: string, name?: string, decimals?: number} | null> {
-  const alchemyUrl = process.env.ALCHEMY_SOLANA_URL;
+  const alchemyUrl = process.env.SOLANA_RPC_URL;
   if (!alchemyUrl) {
-    throw new Error('ALCHEMY_SOLANA_URL is not set');
+    throw new Error('SOLANA_RPC_URL is not set');
   }
   try {
     // First, get the token accounts for this user and token mint
@@ -63,6 +61,7 @@ export async function getTokenBalance(publicKey: string, tokenMint: string): Pro
         ]
       })
     });
+    console.log('accountsResponse', accountsResponse);
 
     if (!accountsResponse.ok) {
       return null;
@@ -124,7 +123,10 @@ export async function getTokenBalance(publicKey: string, tokenMint: string): Pro
 
 export async function getTokenBalances(publicKey: string): Promise<Array<{mint: string, balance: number, symbol?: string, name?: string, decimals?: number}>> {
 
-  const alchemyUrl = process.env.ALCHEMY_SOLANA_URL || "https://api.mainnet-beta.solana.com";
+  const alchemyUrl = process.env.SOLANA_RPC_URL;
+  if (!alchemyUrl) {
+    throw new Error('SOLANA_RPC_URL is not set');
+  }
 
   try {
     const response = await fetch(alchemyUrl, {

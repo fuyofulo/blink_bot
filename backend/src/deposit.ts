@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { Connection, PublicKey, Transaction, SystemProgram, LAMPORTS_PER_SOL, sendAndConfirmTransaction, Keypair } from '@solana/web3.js';
 import { getPrismaClient } from './database.js';
+import { calculateVaultPortfolio } from './vaultPortfolio.js';
 
 // Solana connection
 const connection = new Connection(process.env.SOLANA_RPC_URL!);
@@ -116,7 +117,45 @@ export async function depositToVault(req: Request, res: Response) {
       });
     }
 
-    // Create transfer transaction
+    // Calculate new shares BEFORE the transaction
+    // This ensures we don't include the deposited amount in portfolio valuation
+    let newShares: bigint;
+
+    if (vault.totalShares === 0n) {
+      // First deposit - give shares equal to SOL amount
+      newShares = BigInt(Math.floor(amount)); // amount is in SOL, so 5 SOL = 5 shares
+      console.log(`📊 First deposit: ${amount} SOL = ${newShares} shares`);
+    } else {
+      // Get current portfolio value from wallet balances BEFORE deposit
+      const portfolio = await calculateVaultPortfolio(chatId);
+
+      if (!portfolio.success) {
+        console.log('❌ BACKEND VALIDATION FAILED: Failed to calculate portfolio value');
+        return res.status(500).json({
+          success: false,
+          error: 'Failed to calculate portfolio value'
+        });
+      }
+
+      const currentPortfolioValue = portfolio.totalValue;
+      const currentSharePrice = portfolio.sharePrice;
+
+      console.log(`💼 Current portfolio value (before deposit): ${currentPortfolioValue} SOL`);
+      console.log(`📊 Current total shares: ${vault.totalShares}`);
+      console.log(`💰 Current share price: ${currentSharePrice} SOL per share`);
+
+      // Calculate new shares for depositor
+      newShares = BigInt(Math.floor(amount / currentSharePrice));
+      console.log(`📊 New shares calculation: ${amount} SOL / ${currentSharePrice} SOL/share = ${newShares} shares`);
+
+      // Ensure at least 1 share for any deposit
+      if (newShares === 0n && amount > 0) {
+        newShares = 1n;
+        console.log(`📊 Adjusted to minimum 1 share`);
+      }
+    }
+
+    // Execute the deposit transaction AFTER calculating shares
     const transaction = new Transaction().add(
       SystemProgram.transfer({
         fromPubkey: userPublicKey,
@@ -139,79 +178,6 @@ export async function depositToVault(req: Request, res: Response) {
     // Wait for confirmation
     await connection.confirmTransaction(signature);
     console.log(`✅ Transaction confirmed: ${signature}`);
-
-    // Calculate new shares
-    // New formula: 1 SOL = 1 share (much simpler and more reasonable)
-
-    let newShares: bigint;
-    if (vault.totalShares === 0n) {
-      // First deposit - give shares equal to SOL amount
-      newShares = BigInt(Math.floor(amount)); // amount is in SOL, so 5 SOL = 5 shares
-    } else {
-      // Get current portfolio value from wallet balances
-      const { getSolBalance, getTokenBalances } = await import('./balances.js');
-      const { TokenDataClient } = await import('./tokendata.js');
-
-      let currentPortfolioValue = 0;
-
-      // Get SOL balance
-      try {
-        const vaultSolBalance = await getSolBalance(vault.walletPubkey);
-        console.log(`💰 Current vault SOL balance: ${vaultSolBalance} SOL`);
-        currentPortfolioValue += vaultSolBalance;
-      } catch (error) {
-        console.error('Error fetching vault SOL balance:', error);
-      }
-
-      // Get token balances and their values
-      try {
-        const tokenBalances = await getTokenBalances(vault.walletPubkey);
-        console.log(`🪙 Found ${tokenBalances.length} token accounts for vault`);
-
-        if (tokenBalances.length > 0) {
-          const tokenDataClient = new TokenDataClient();
-
-          // Get SOL price for conversion
-          const solData = await tokenDataClient.requestTokenData('So11111111111111111111111111111111111111112');
-          const solPriceUSD = solData.status === 'success' && solData.data?.price_usd ? solData.data.price_usd : 150.0;
-
-          for (const tokenBalance of tokenBalances) {
-            if (tokenBalance.balance > 0 && tokenBalance.mint) {
-              try {
-                const tokenData = await tokenDataClient.requestTokenData(tokenBalance.mint);
-                if (tokenData.status === 'success' && tokenData.data?.price_usd) {
-                  const tokenPriceSOL = tokenData.data.price_usd / solPriceUSD;
-                  const tokenValue = tokenBalance.balance * tokenPriceSOL;
-                  currentPortfolioValue += tokenValue;
-                  console.log(`🪙 ${tokenBalance.symbol}: ${tokenBalance.balance} tokens = ${tokenValue.toFixed(4)} SOL`);
-                }
-              } catch (error) {
-                console.error(`Error fetching price for token ${tokenBalance.mint}:`, error);
-              }
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching token balances:', error);
-      }
-
-      console.log(`💼 Current portfolio value: ${currentPortfolioValue} SOL`);
-      console.log(`📊 Current total shares: ${vault.totalShares}`);
-
-      // Calculate share price
-      const currentSharePrice = Number(vault.totalShares) > 0 ? currentPortfolioValue / Number(vault.totalShares) : 1.0;
-      console.log(`💰 Current share price: ${currentSharePrice} SOL per share`);
-
-      // Calculate new shares for depositor
-      newShares = BigInt(Math.floor(amount / currentSharePrice));
-      console.log(`📊 New shares calculation: ${amount} SOL / ${currentSharePrice} SOL/share = ${newShares} shares`);
-
-      // Ensure at least 1 share for any deposit
-      if (newShares === 0n && amount > 0) {
-        newShares = 1n;
-        console.log(`📊 Adjusted to minimum 1 share`);
-      }
-    }
 
     console.log(`📊 Share calculation: deposit=${amount} SOL, new_shares=${newShares}, total_vault_shares=${vault.totalShares + newShares}`);
 
